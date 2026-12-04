@@ -136,13 +136,21 @@ class BaseProductConsolidatorEngine(RawDataEngine):
             absolute_orbit = str(absolute_orbit).lstrip("0")
         document.absolute_orbit = absolute_orbit
 
-        datatake_id = data_dict.get("datatake_id", document.datatake_id)
+        if "datatake_id" in data_dict:
+            datatake_id = data_dict["datatake_id"]
+
+            # Only the id read from the name is hex (S1: 01532E). The stored one
+            # is already decimal, and every decimal string is also valid hex:
+            # converting it again changed it at each new interface. An S1 ERRMAT,
+            # whose name has no datatake id, went from 86766 to 23105115521328
+            # after six interfaces and left its RFC datatake (prod, 2026-12-02).
+            if datatake_id and all(c in string.hexdigits for c in datatake_id):
+                datatake_id = str(int(datatake_id, 16))
+        else:
+            datatake_id = document.datatake_id
 
         if datatake_id is None:
             datatake_id = utils.DATATAKE_ID_MISSING_VALUE
-
-        if datatake_id is not None and all(c in string.hexdigits for c in datatake_id):
-            datatake_id = str(int(datatake_id, 16))
 
         document.datatake_id = datatake_id
 

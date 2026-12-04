@@ -1185,6 +1185,20 @@ class CdsDatatake(AnomalyMixin, generated.CdsDatatake):
             Q: ES query
         """
 
+    def brother_datatake_filter(self, product_type):
+        """The filter that ties a product of product_type to this datatake
+
+        Default: the datatake id stored on the product. A mission whose products
+        are attached by time overrides it (S1 ERRMAT).
+
+        Args:
+            product_type (str): product_type searched
+
+        Returns:
+            Q: query on the products (or publications)
+        """
+        return Q("term", datatake_id=self.datatake_id)
+
     def find_brother_products_scan(
         self, product_type, indices=None, include_deleted=False
     ):
@@ -1237,7 +1251,7 @@ class CdsDatatake(AnomalyMixin, generated.CdsDatatake):
         time_stop_with_tolerance = self.observation_time_stop + timedelta(hours=1)
 
         search_request = (
-            base_search.filter("term", datatake_id=self.datatake_id)
+            base_search.filter(self.brother_datatake_filter(product_type))
             .filter("term", satellite_unit=self.satellite_unit)
             .filter("term", product_type=product_type)
             .filter("terms", prip_service=completeness_service)

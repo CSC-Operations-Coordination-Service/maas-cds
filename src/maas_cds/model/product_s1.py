@@ -111,6 +111,11 @@ class CdsProductS1(CdsProduct):
         Returns:
             CdsDatatakeS1: the nearest datatake, None without candidate
         """
+        if CdsDatatakeS1.is_errmat(self.product_type):
+            return CdsDatatakeS1.nearest_errmat_datatake(
+                self.sensing_end_date, datatakes
+            )
+
         return max(
             datatakes,
             key=lambda d: (
@@ -173,33 +178,13 @@ class CdsProductS1(CdsProduct):
                     .filter("term", instrument_mode="AIS")
                 )
 
-            if "ERRMAT" in self.product_type:
-                start_date = self.sensing_end_date + timedelta(
-                    seconds=CdsDatatakeS1.MATCHING_DELTA_PRODUCTS
-                )
-                end_date = self.sensing_end_date - timedelta(
-                    seconds=CdsDatatakeS1.MATCHING_DELTA_PRODUCTS
-                )
-                search = (
-                    CdsDatatakeS1.search()
-                    .filter(
-                        Q(
-                            "bool",
-                            filter=[
-                                Q(
-                                    "range",
-                                    observation_time_start={"lte": start_date},
-                                ),
-                                Q(
-                                    "range",
-                                    observation_time_stop={"gte": end_date},
-                                ),
-                            ],
-                        )
-                    )
-                    .filter("term", satellite_unit=self.satellite_unit)
-                    .filter("term", instrument_mode="RFC")
-                    .filter("term", polarization=f"D{self.product_type[2]}")
+            if CdsDatatakeS1.is_errmat(self.product_type):
+                delta = timedelta(seconds=CdsDatatakeS1.MATCHING_DELTA_PRODUCTS)
+                search = CdsDatatakeS1.errmat_datatakes_search(
+                    self.satellite_unit,
+                    self.product_type,
+                    self.sensing_end_date - delta,
+                    self.sensing_end_date + delta,
                 )
 
             datatake_doc = list(search.execute())

@@ -49,7 +49,7 @@ class CdsCompleteness(generated.CdsCompleteness, CdsDatatake):
         # The custom model, whose hits carry the deletion trace
         search_request = (
             publication_model.CdsPublication.search()
-            .filter("term", datatake_id=self.datatake_id)
+            .filter(self.brother_datatake_filter(product_type))
             .filter("term", satellite_unit=self.satellite_unit)
             .filter("term", product_type=product_type)
             .filter("term", service_type=self.service_type)
