@@ -132,6 +132,7 @@ def _amh_product(datatake_id):
         sensing_duration=849509662000000,
         prip_id="9484cbcc-c1d0-48d8-0de6-010757ce83c9",
         prip_service="PRIP_S1C_Werum",
+        prip_publication_date=datetime(2026, 12, 2, 7, 26, 34, tzinfo=UTC),
     )
 
 
@@ -389,3 +390,80 @@ def test_engine_v2_counts_the_errmat_publication(mock_scan, *_mocks):
         "86766",
     ]
     assert completeness.AMH_ERRMAT_local_value == 1
+
+
+# --- the v1 engine, as in prod: the product attached in memory, the index stale
+
+
+def _fake_execute(search):
+    """Stand-in for Search.execute, on ALL_DATATAKES: the RFC datatake searches"""
+    query = search.to_dict()["query"]
+    return [datatake for datatake in ALL_DATATAKES if _matches(datatake, query)]
+
+
+def _v1_engine():
+    from maas_cds.engines.compute.compute_completeness import (
+        ComputeCompletenessEngine,
+    )
+
+    with patch("maas_cds.engines.compute.compute_completeness.MaasConfigManager"):
+        return ComputeCompletenessEngine()
+
+
+@pytest.mark.parametrize("stored_datatake_id", ["______", "23105115521328"])
+@patch.object(opensearchpy.Search, "execute", autospec=True, side_effect=_fake_execute)
+@patch.object(
+    CdsDatatakeS1, "get_service_for_completeness", return_value=["PRIP_S1C_Werum"]
+)
+@patch.object(opensearchpy.Search, "scan", autospec=True)
+def test_engine_v1_from_product_first_pass(
+    mock_scan, _mock_service, _mock_search, stored_datatake_id
+):
+    """86766: computed 9 s after the PRIP consolidation, before the attachment of
+    the product was written"""
+    # the index still holds the product as consolidated
+    mock_scan.side_effect = _fake_scan([_amh_product(stored_datatake_id)])
+
+    datatake = _rfc("86766", "DH", "20261202T065419.980", "20261202T065439.980")
+
+    engine = _v1_engine()
+    engine.payload = SimpleNamespace(document_class="CdsProductS1")
+    engine.input_documents = [_amh_product(stored_datatake_id)]
+
+    # the scrambled id the product leaves is no datatake
+    with patch.object(
+        CdsDatatakeS1,
+        "get_by_id",
+        side_effect=lambda key: datatake if key == "S1C-86766" else None,
+    ):
+        actions = list(engine.action_iterator())
+
+    # the product, attached, then the datatake
+    assert [action["_source"].get("datatake_id") for action in actions] == [
+        "86766",
+        "86766",
+    ]
+    assert actions[1]["_source"]["AMH_ERRMAT_local_value"] == 1
+    assert actions[1]["_source"]["errmat_global_percentage"] == 100.0
+
+
+@patch.object(opensearchpy.Search, "execute", autospec=True, side_effect=_fake_execute)
+@patch.object(
+    CdsDatatakeS1, "get_service_for_completeness", return_value=["PRIP_S1C_Werum"]
+)
+@patch.object(opensearchpy.Search, "scan", autospec=True)
+def test_engine_v1_from_datatake(mock_scan, *_mocks):
+    """update.cds-datatake-s1, the replay of the datatakes stored at 0 %"""
+    mock_scan.side_effect = _fake_scan([_amh_product("23105115521328")])
+
+    datatake = _rfc("86766", "DH", "20261202T065419.980", "20261202T065439.980")
+    datatake.AMH_ERRMAT_local_value = 0
+
+    engine = _v1_engine()
+    engine.payload = SimpleNamespace(document_class="CdsDatatakeS1")
+    engine.input_documents = [datatake]
+
+    (action,) = engine.action_iterator()
+
+    assert action["_source"]["AMH_ERRMAT_local_value"] == 1
+    assert action["_source"]["errmat_global_percentage"] == 100.0
