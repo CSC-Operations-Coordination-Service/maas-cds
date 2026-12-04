@@ -62,6 +62,123 @@ class CdsDatatakeS1(CdsDatatake):
     LA__PRODUCT_TYPE = ["ETA__AX"]
 
     @staticmethod
+    def is_errmat(product_type):
+        """AMH_ERRMAT / AMV_ERRMAT: one per RFC datatake, no datatake id in the name"""
+        return "ERRMAT" in product_type
+
+    @staticmethod
+    def errmat_datatakes_search(satellite_unit, product_type, start, end):
+        """RFC datatakes an ERRMAT can belong to, observed between start and end
+
+        AMH_ERRMAT goes with the DH datatake, AMV_ERRMAT with the DV one.
+
+        Returns:
+            Search: on the cds-datatake index, whatever the calling class
+        """
+        return (
+            CdsDatatakeS1.search()
+            .filter("term", satellite_unit=satellite_unit)
+            .filter("term", instrument_mode="RFC")
+            .filter("term", polarization=f"D{product_type[2]}")
+            .filter("range", observation_time_start={"lte": end})
+            .filter("range", observation_time_stop={"gte": start})
+        )
+
+    @staticmethod
+    def nearest_errmat_datatake(sensing_end_date, datatakes):
+        """The RFC datatake an ERRMAT belongs to: the nearest to its sensing end
+
+        An ERRMAT senses from 2000-01-01 to a few seconds after the start of its
+        RFC datatake (2 to 6.3 s for the 218 S1C / S1D ones of 2026-11-21 to
+        2026-12-03). Its sensing start says nothing, so the overlap that ranks
+        the other products would give every RFC datatake before it a full
+        overlap. The distance of the sensing end to the observation ranks them,
+        0 inside it; the earliest datatake wins a tie, so the attachment and the
+        count of the completeness always pick the same one.
+
+        Returns:
+            CdsDatatakeS1: the nearest datatake, None without candidate
+        """
+
+        def distance(datatake):
+            start = datatake.observation_time_start
+            stop = datatake.observation_time_stop
+
+            if sensing_end_date < start:
+                return (start - sensing_end_date).total_seconds()
+            if sensing_end_date > stop:
+                return (sensing_end_date - stop).total_seconds()
+            return 0
+
+        return min(
+            datatakes,
+            key=lambda d: (distance(d), d.observation_time_start),
+            default=None,
+        )
+
+    def brother_datatake_filter(self, product_type):
+        """Override: the ERRMAT of this datatake are found by time, not by id
+
+        The id stored on an ERRMAT is not reliable: the compute sets it in the
+        same pass that counts it, before the update is written, and every
+        consolidation scrambled it until the fix in fill_common_attributes
+        (prod, 2026-12-02). Its sensing end, within MATCHING_DELTA_PRODUCTS of the
+        observation, is; the ones nearer to another RFC datatake are left out by
+        get_datatake_product_type_brother.
+        """
+        if self.is_errmat(product_type):
+            return Q(
+                "range",
+                sensing_end_date={
+                    "gte": self.observation_time_start
+                    - timedelta(seconds=self.MATCHING_DELTA_PRODUCTS),
+                    "lte": self.observation_time_stop
+                    + timedelta(seconds=self.MATCHING_DELTA_PRODUCTS),
+                },
+            )
+
+        return super().brother_datatake_filter(product_type)
+
+    def keep_own_errmat(self, product_type, products):
+        """The ERRMAT found by time whose nearest RFC datatake is this one
+
+        Args:
+            product_type (str): AMH_ERRMAT or AMV_ERRMAT
+            products (iterable): the ERRMAT found by brother_datatake_filter
+
+        Returns:
+            list: the ERRMAT of this datatake
+        """
+        products = list(products)
+
+        if not products:
+            return products
+
+        margin = timedelta(seconds=2 * self.MATCHING_DELTA_PRODUCTS)
+        neighbours = list(
+            self.errmat_datatakes_search(
+                self.satellite_unit,
+                product_type,
+                self.observation_time_start - margin,
+                self.observation_time_stop + margin,
+            )
+            .extra(size=50)
+            .execute()
+        )
+        # this datatake too, whichever index it comes from (cds-completeness-*)
+        neighbours.append(self)
+
+        return [
+            product
+            for product in products
+            if product.sensing_end_date
+            and self.nearest_errmat_datatake(
+                product.sensing_end_date, neighbours
+            ).datatake_id
+            == self.datatake_id
+        ]
+
+    @staticmethod
     def is_product_type_without_datatake_id(product_type):
         if product_type == "AI_RAW__0_":
             return True
@@ -618,6 +735,9 @@ class CdsDatatakeS1(CdsDatatake):
         # shared by both completeness passes. The deleted products are filtered
         # out in memory during the live pass.
         query_scan = self.find_brother_products_scan(product_type, include_deleted=True)
+
+        if self.is_errmat(product_type):
+            query_scan = self.keep_own_errmat(product_type, query_scan)
 
         brother_of_datatake_documents = []
 

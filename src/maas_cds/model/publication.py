@@ -1,9 +1,11 @@
 """Custom CDS model definition for publication"""
 
+from datetime import timedelta
 import logging
 import typing
 
 from opensearchpy import Keyword
+from maas_cds.model.datatake_s1 import CdsDatatakeS1
 from maas_cds.model.anomaly_mixin import AnomalyMixin
 from maas_cds.model.deletable_mixin import DeletableMixin
 from maas_cds.model.dynamic_partition_mixin import DynamicPartitionMixin
@@ -156,6 +158,42 @@ class CdsPublication(
         )
 
         return datatake_doc
+
+    def check_datatake_id(self):
+        """Attach an S1 ERRMAT publication to its RFC datatake
+
+        Its name carries no datatake id, so the consolidation leaves it at
+        DATATAKE_ID_MISSING_VALUE and the per-service completeness skipped every
+        one of them: ERRMAT stayed at 0 % on every RFC datatake (prod, 116,026
+        ERRMAT publications, none with a datatake id on 2026-12-04). Same rule
+        as the attachment of the product (CdsProductS1.get_compute_key).
+        """
+        if (
+            self.mission != "S1"
+            or not self.product_type
+            or not CdsDatatakeS1.is_errmat(self.product_type)
+            or not self.sensing_end_date
+        ):
+            return
+
+        delta = timedelta(seconds=CdsDatatakeS1.MATCHING_DELTA_PRODUCTS)
+        datatake = CdsDatatakeS1.nearest_errmat_datatake(
+            self.sensing_end_date,
+            list(
+                CdsDatatakeS1.errmat_datatakes_search(
+                    self.satellite_unit,
+                    self.product_type,
+                    self.sensing_end_date - delta,
+                    self.sensing_end_date + delta,
+                ).execute()
+            ),
+        )
+
+        if datatake is None:
+            LOGGER.warning("No RFC datatake for publication %s", self.name)
+            return
+
+        self.datatake_id = datatake.datatake_id
 
     @property
     def completeness_key(self):
