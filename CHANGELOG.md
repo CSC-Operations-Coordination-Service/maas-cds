@@ -1,5 +1,40 @@
 # Changelog
 
+## Unreleased
+
+### S1 ERRMAT: counted on their RFC datatake
+
+Since 2026-11-26 every S1C / S1D RFC datatake expects one AMH_ERRMAT (DH) or
+AMV_ERRMAT (DV). In prod, 329 of the 336 RFC datatakes sensed since 2026-11-27
+(counted on 2026-12-04) showed ERRMAT at 0 % in `cds-datatake` while the file was on
+every interface (S1C 86766 and 86767 on 2026-12-02), and every one of them was at 0 %
+in the per-service completeness (`cds-completeness-s1-*-dd-das`).
+
+- The consolidation read the stored datatake id as hex when the name gives none:
+  every decimal string is also valid hex. An ERRMAT, attached to 86766 by the
+  completeness, became 550758, then 5572440... and 23105115521328 after its six
+  interfaces. Only an id read from the name is converted now.
+- The completeness counted the ERRMAT by their stored id, set in memory in the same
+  pass and not yet written, so the count found them only by chance (the 7 at 100 %).
+  An RFC datatake now finds its ERRMAT by the sensing end, within 600 s of its
+  observation, and keeps those whose nearest RFC datatake of the same polarization
+  it is.
+- The attachment ranked the RFC datatakes by their overlap with the sensing, which
+  starts on 2000-01-01: every RFC datatake before the file overlapped it fully. It
+  now takes the one nearest to the sensing end (the 218 ERRMAT of 2026-11-21 to
+  2026-12-03 end 2 to 6.3 s after the start of theirs).
+- The publications of an ERRMAT had no datatake id (`______`) and the per-service
+  completeness skipped them. `COMPUTE_COMPLETENESS_V2` attaches them by the same rule.
+- Deploy it on the consolidation services (`raw-only-prip`, `-lta`, `-other` for
+  AUXIP, `-dd`) and on `completeness-s1` / `completeness-v2-s1`. Until the
+  consolidation runs it, each new interface still scrambles the stored id; the
+  completeness no longer reads it for an ERRMAT.
+- No patch. The datatakes and publications already stored change when computed
+  again: replay `update.cds-datatake-s1` for the S1 RFC datatakes and
+  `update.cds-publication-s1` for the AMH_ERRMAT / AMV_ERRMAT publications since
+  2026-11-26. An ERRMAT product stored with a scrambled id keeps it until a new
+  interface reports it: only the completeness of a product attaches it again.
+
 ## Version 2.22.4
 
 ### ADGS file names: the type of S3 Earth Explorer files, and S2 MPL_TIMELINE
