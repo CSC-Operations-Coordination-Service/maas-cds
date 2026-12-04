@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## Version 2.22.5
 
 ### S1 ERRMAT: counted on their RFC datatake
 
