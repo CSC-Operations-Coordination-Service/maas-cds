@@ -179,6 +179,9 @@ class ComputeCompletenessEngineV2(ComputeCompletenessEngine):
             )
             original_dict = publication_document.to_dict()
 
+            # S1 ERRMAT: no datatake id in the name, attached by time here
+            publication_document.check_datatake_id()
+
             # TODO for s2 mainly
             # Add the document in parrallel
             if original_dict != publication_document.to_dict():
