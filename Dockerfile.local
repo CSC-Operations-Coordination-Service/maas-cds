@@ -22,6 +22,15 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
+# The base image lags the Debian security archive: take the fixed packages
+# (OpenSSL, glibc...). Not fatal: a build without access to the Debian mirrors
+# keeps the base image's packages. The CI build reached them on 2026-12-11
+# (maas-operator-backend 0.7.3, the same runners). Since 2.22.7.
+RUN apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
+    || echo "WARNING: apt-get upgrade failed, the base image's packages are kept" >&2; \
+    rm -rf /var/lib/apt/lists/*
+
 # Bring in the pre-built distribution and install it. maas-model, maas-engine
 # and maas-collector are NOT in the context any more (they were sibling
 # modules in the monorepo): pip pulls them from the Nexus PyPI index.
