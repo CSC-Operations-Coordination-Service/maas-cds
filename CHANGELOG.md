@@ -1,5 +1,14 @@
 # Changelog
 
+## Version 2.22.7
+
+### Security release
+
+2.22.6 with a newer image, nothing else.
+
+- The image upgrades its Debian packages from the security archive at build time (OpenSSL,
+  glibc...; not fatal when the build cannot reach it).
+
 ## Version 2.22.6
 
 ### Security release
