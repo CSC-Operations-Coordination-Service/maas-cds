@@ -36,6 +36,9 @@ WORKDIR /app
 #
 # Without the secret the build falls back to pip's default index, which is what
 # a developer building against a local/proxied index gets.
+# setuptools is listed on purpose: the one bundled in the python image vendors
+# jaraco.context 5.3.0 and wheel 0.45.1, both with known vulnerabilities (fixed
+# in the current setuptools). Without --upgrade pip keeps the bundled one.
 COPY dist/ /tmp/dist/
 RUN --mount=type=secret,id=pip_index_url \
     --mount=type=secret,id=netrc,target=/root/.netrc \
@@ -48,7 +51,7 @@ RUN --mount=type=secret,id=pip_index_url \
         PIP_INDEX_URL="$index_url"; PIP_TRUSTED_HOST="$index_host"; \
         export PIP_INDEX_URL PIP_TRUSTED_HOST; \
     fi; \
-    pip install --no-cache-dir --no-input /tmp/dist/*.whl; \
+    pip install --no-cache-dir --no-input --upgrade /tmp/dist/*.whl setuptools; \
     rm -rf /tmp/dist
 
 # OpenSearch index templates, consumed by the database initialisation scripts.

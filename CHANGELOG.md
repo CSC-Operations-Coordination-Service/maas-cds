@@ -1,5 +1,17 @@
 # Changelog
 
+## Version 2.22.6
+
+### Security release
+
+2.22.5 with newer dependencies, nothing else.
+
+- Needs maas-collector 3.14.6 or later (`maas-collector>=3.14.6.dev0`): its paramiko
+  moves from 2.8.0 to 3.5 (Terrapin, CVE-2023-48795). paramiko 3 drops the old SSH
+  algorithms and DSA keys.
+- The image upgrades the setuptools bundled with the python image, which vendored
+  jaraco.context 5.3.0 and wheel 0.45.1 (GHSA-58pv-8j8x-9vj2, GHSA-8rrh-rw8j-w5fx).
+
 ## Version 2.22.5
 
 ### S1 ERRMAT: counted on their RFC datatake
