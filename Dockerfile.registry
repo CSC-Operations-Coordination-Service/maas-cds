@@ -26,6 +26,15 @@ ARG PACKAGE_VERSION
 
 WORKDIR /app
 
+# The base image lags the Debian security archive: take the fixed packages
+# (OpenSSL, glibc...). Not fatal: a build without access to the Debian mirrors
+# keeps the base image's packages. The CI build reached them on 2026-12-11
+# (maas-operator-backend 0.7.3, the same runners). Since 2.22.7.
+RUN apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
+    || echo "WARNING: apt-get upgrade failed, the base image's packages are kept" >&2; \
+    rm -rf /var/lib/apt/lists/*
+
 # `pip_index_url` secret = Nexus PyPI simple index, credential-free, e.g.
 #   http://nexus.example.com:8081/repository/pypi-prod-group/simple
 # maas-model, maas-engine and maas-collector are resolved from the same index.
